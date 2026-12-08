@@ -18,7 +18,7 @@
       <svg id="orrery" viewBox="-400 -400 800 800" role="img" aria-label="Planet positions around the Sun"></svg>
       <noscript><img src="/orrery.svg" alt="Planet positions today" width="600" height="600"></noscript>
       <div id="loading" class="loading">Loading ephemeris&hellip;</div>
-      <div class="hint">Drag to rotate &middot; double-click to reset &middot; hover a planet for its latitude</div>
+      <div class="hint">Drag to rotate &middot; scroll or &minus;/+ to zoom &middot; double-click to reset &middot; hover a planet for details</div>
     </div>
 
     <section class="controls" aria-label="Time controls">
@@ -63,6 +63,18 @@
         </label>
         <label class="check"><input id="drops" type="checkbox" checked> Drop-lines</label>
         <label class="check"><input id="nodes" type="checkbox" checked> Nodes</label>
+      </div>
+      <div class="buttons">
+        <label class="check"><input id="arrows" type="checkbox" checked> Direction of travel</label>
+        <label class="check"><input id="spins" type="checkbox" checked> Spin &amp; axis</label>
+        <label>Follow
+          <select id="follow" aria-label="Keep this body at the centre of the view"></select>
+        </label>
+        <span class="zoom" role="group" aria-label="Zoom">
+          <button id="zoom-out" type="button" aria-label="Zoom out">&minus;</button>
+          <span id="zoom-val" class="mono">&times;1.0</span>
+          <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+        </span>
         <span class="toggle" role="group" aria-label="View">
           <button id="zoom-all" type="button" class="on" aria-pressed="true">All planets</button>
           <button id="zoom-inner" type="button" aria-pressed="false">Inner</button>
@@ -75,6 +87,7 @@
   <footer>
     <span id="source"></span> &middot; <span id="orbit-source"></span> &middot;
     <span id="scale-note"></span> &middot; heliocentric, J2000 ecliptic &middot;
+    <span id="spin-source"></span> &middot;
     <a href="/positions">JSON</a> &middot; <a href="/docs">API</a>
   </footer>
 </body>

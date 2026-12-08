@@ -15,6 +15,9 @@ from datetime import date
 
 import numpy as np
 
+from app.planets import SOURCE as SPIN_SOURCE
+from app.planets import spin
+
 J2000_JD = 2451545.0
 
 # name: (a au, e, I deg, L deg, long. perihelion deg, long. node deg), then rates per century
@@ -97,8 +100,10 @@ def ellipse(planet: str, d: date, n: int = 360) -> dict:
         "aphelion": _point(el, math.pi),
         "ascending_node": _point(el, -w),
         "descending_node": _point(el, math.pi - w),
+        "spin": spin(planet),
     }
 
 
 def orbits(d: date, n: int = 360) -> dict:
-    return {"date": d.isoformat(), "source": SOURCE, "planets": {p: ellipse(p, d, n) for p in ELEMENTS}}
+    return {"date": d.isoformat(), "source": SOURCE, "spin_source": SPIN_SOURCE,
+            "planets": {p: ellipse(p, d, n) for p in ELEMENTS}}

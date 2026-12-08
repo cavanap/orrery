@@ -7,7 +7,7 @@ security evidence in [Kosli](https://www.kosli.com/).
 
 | Endpoint | What it returns |
 |---|---|
-| `/` | Interactive 3D orrery: slider, play/pause, tiltable camera, modelled (tilted) elliptical orbits or traced paths, nodes, drop-lines, latitude tooltips, all / inner / outer views |
+| `/` | Interactive 3D orrery: slider, play/pause, tiltable camera, zoom and follow-a-planet, modelled (tilted) elliptical orbits or traced paths, nodes, drop-lines, direction-of-travel arrows, spin axes, all / inner / outer views |
 | `/api/series?years=50&step_days=3` | Positions over time, used by the slider |
 | `/api/orbits?date=YYYY-MM-DD` | Modelled Keplerian ellipses in 3D, with perihelion, aphelion and ascending/descending nodes |
 | `/positions?date=YYYY-MM-DD` | JSON positions (AU, ecliptic longitude) |
@@ -57,6 +57,19 @@ its ecliptic latitude from the ephemeris. Real inclinations are small (Mercury 7
 under 3.5), so heights can be exaggerated x2 to x5, which the page labels as not to scale. Tests check
 that each modelled orbit's greatest latitude equals its inclination, that the nodes lie on both the
 orbit and the ecliptic, and that Mercury's ephemeris latitude peaks at about 7 degrees.
+
+## Motion, spin and following a planet
+
+- **Direction of travel:** an arrow beside each planet points along its path (all planets orbit
+  counter-clockwise seen from above the ecliptic).
+- **Spin and axis:** each planet shows its rotation axis (north pole dotted) and a ring around its
+  equator with a marker turning in the direction it spins; Venus and Uranus turn backwards
+  (retrograde). Axis directions use the IAU pole positions and a unit test checks every one against
+  NASA's axial tilt (all agree to within 0.1 degree). On-screen spin speed is illustrative: real
+  rates range from Jupiter's 10 hours to Venus's 243 days. Hover a planet for its real period and tilt.
+- **Zoom and follow:** scroll or use the minus/plus buttons (x0.5 to x200); choose a body under
+  *Follow* to keep it at the centre while everything else moves around it. Double-click resets the
+  camera.
 
 ## Pipeline (.github/workflows/ci.yml)
 

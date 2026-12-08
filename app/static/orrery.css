@@ -49,3 +49,12 @@ footer a { color:#9bb3ff; }
 .drop { stroke-width:1; stroke-dasharray:2 3; opacity:.8; }
 .node-line { stroke-width:.8; stroke-dasharray:1 4; opacity:.6; }
 .planet-hit { fill:transparent; cursor:help; }
+#world path, #world line, #world polygon, #world circle { vector-effect:non-scaling-stroke; }
+.zoom { display:inline-flex; align-items:center; gap:6px; }
+.zoom button { padding:4px 10px; min-width:32px; }
+#zoom-val { min-width:5ch; text-align:center; color:var(--muted); }
+.spin-axis { stroke:#e8ebf5; stroke-width:1.2; opacity:.85; }
+.spin-pole { fill:#e8ebf5; }
+.spin-equator { fill:none; stroke:#e8ebf5; stroke-width:1; opacity:.45; }
+.spin-dot { fill:#ffffff; }
+.travel { fill:#e8ebf5; opacity:.9; }

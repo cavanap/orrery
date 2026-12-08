@@ -1,3 +1,4 @@
+import math
 from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
@@ -194,3 +195,27 @@ def test_ephemeris_latitude_matches_orbit_tilt():
     m = body["planets"]["mercury"]
     lat = np.degrees(np.arctan2(np.array(m["z"]), np.hypot(m["x"], m["y"])))
     assert 6.9 < np.max(np.abs(lat)) < 7.05
+
+
+# ---- rotation (spin) ------------------------------------------------------------------------
+
+from app.planets import SPIN, orbit_normal, pole_ecliptic  # noqa: E402
+
+
+@pytest.mark.parametrize("planet", list(SPIN))
+def test_pole_direction_matches_obliquity(planet):
+    """Two independent sources must agree: the IAU pole direction, measured against the JPL orbit
+    normal, must reproduce NASA's obliquity (spin axis flipped for retrograde rotators)."""
+    el = ellipse(planet, date(2000, 1, 1))
+    pole = np.array(pole_ecliptic(planet))
+    spin_axis = -pole if SPIN[planet][2] < 0 else pole     # angular-momentum direction of the spin
+    angle = math.degrees(math.acos(np.clip(spin_axis @ orbit_normal(el["i_deg"], el["node_lon_deg"]), -1, 1)))
+    assert abs(angle - SPIN[planet][3]) < 0.1, f"{planet}: {angle:.2f} vs NASA {SPIN[planet][3]}"
+
+
+def test_orbits_include_spin():
+    body = client.get("/api/orbits", params={"date": "2024-01-01"}).json()
+    assert body["planets"]["venus"]["spin"]["retrograde"] is True
+    assert body["planets"]["uranus"]["spin"]["retrograde"] is True
+    assert body["planets"]["earth"]["spin"]["retrograde"] is False
+    assert abs(np.linalg.norm(body["planets"]["mars"]["spin"]["pole"]) - 1) < 1e-5
