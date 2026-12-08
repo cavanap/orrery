@@ -4,8 +4,9 @@ Source: JPL Solar System Dynamics, "Approximate Positions of the Planets", Table
 (https://ssd.jpl.nasa.gov/planets/approx_pos.html): elements at J2000 and their rates per Julian
 century, referenced to the J2000 ecliptic and equinox, fitted for 1800-2050. Beyond 2050 the same
 linear rates are extrapolated; the elements change slowly enough that the drawn ellipses are not
-visibly affected over the slider's range. The ellipses show orbit *shape and orientation*; planet
-positions still come from the JPL ephemeris (app/ephemeris.py).
+visibly affected over the slider's range. The ellipses are 3D: each is tilted by its inclination
+about its line of nodes. They show orbit *shape and orientation*; planet positions still come from
+the JPL ephemeris (app/ephemeris.py).
 """
 from __future__ import annotations
 
@@ -63,24 +64,39 @@ def _to_ecliptic(el: dict[str, float], xp: np.ndarray, yp: np.ndarray) -> tuple[
     return x, y, z
 
 
+def _point(el: dict[str, float], true_anomaly: float) -> list[float]:
+    """Ecliptic position (AU) at a given true anomaly on the orbit."""
+    a, e = el["a_au"], el["e"]
+    r = a * (1 - e * e) / (1 + e * math.cos(true_anomaly))
+    x, y, z = _to_ecliptic(el, np.array([r * math.cos(true_anomaly)]), np.array([r * math.sin(true_anomaly)]))
+    return [round(float(x[0]), 5), round(float(y[0]), 5), round(float(z[0]), 5)]
+
+
 def ellipse(planet: str, d: date, n: int = 360) -> dict:
-    """Points around the modelled orbit (Sun at one focus), plus perihelion and aphelion."""
+    """Points around the modelled orbit (Sun at one focus) in 3D, plus apsides and nodes.
+
+    Nodes are where the tilted orbit crosses the ecliptic plane: ascending (moving north)
+    at true anomaly -w, descending at pi - w, where w is the argument of perihelion.
+    """
     el = elements_at(planet, d)
     a, e = el["a_au"], el["e"]
+    w = math.radians(el["perihelion_lon_deg"] - el["node_lon_deg"])
     E = np.linspace(0.0, 2 * math.pi, n + 1)           # eccentric anomaly, closed loop
     xp = a * (np.cos(E) - e)
     yp = a * math.sqrt(1 - e * e) * np.sin(E)
-    x, y, _ = _to_ecliptic(el, xp, yp)
-    px, py, _ = _to_ecliptic(el, np.array([a * (1 - e)]), np.array([0.0]))
-    ax, ay, _ = _to_ecliptic(el, np.array([-a * (1 + e)]), np.array([0.0]))
+    x, y, z = _to_ecliptic(el, xp, yp)
     return {
         **{k: round(v, 8) for k, v in el.items()},
+        "arg_perihelion_deg": round(math.degrees(w) % 360, 6),
         "perihelion_au": round(a * (1 - e), 6),
         "aphelion_au": round(a * (1 + e), 6),
         "x": np.round(x, 5).tolist(),
         "y": np.round(y, 5).tolist(),
-        "perihelion": [round(float(px[0]), 5), round(float(py[0]), 5)],
-        "aphelion": [round(float(ax[0]), 5), round(float(ay[0]), 5)],
+        "z": np.round(z, 5).tolist(),
+        "perihelion": _point(el, 0.0),
+        "aphelion": _point(el, math.pi),
+        "ascending_node": _point(el, -w),
+        "descending_node": _point(el, math.pi - w),
     }
 
 

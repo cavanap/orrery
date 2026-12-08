@@ -39,3 +39,13 @@ footer a { color:#9bb3ff; }
 .ellipse { fill:none; stroke-width:1.4; opacity:.7; }
 .apsis-label { fill:var(--muted); font-size:11px; }
 .apsis-line { stroke-width:.8; stroke-dasharray:3 4; opacity:.45; }
+.hint { position:absolute; left:0; right:0; bottom:4px; text-align:center; font-size:12px; color:var(--muted); pointer-events:none; }
+#orrery { cursor:grab; touch-action:none; }
+#orrery.dragging { cursor:grabbing; }
+.mono { font-variant-numeric:tabular-nums; min-width:3ch; display:inline-block; }
+#tilt { width:110px; accent-color:var(--accent); }
+.ecliptic { fill:#3b4470; fill-opacity:.10; stroke:#4a5278; stroke-opacity:.55; stroke-width:1; }
+.ecliptic-axis { stroke:#4a5278; stroke-opacity:.35; stroke-dasharray:2 6; }
+.drop { stroke-width:1; stroke-dasharray:2 3; opacity:.8; }
+.node-line { stroke-width:.8; stroke-dasharray:1 4; opacity:.6; }
+.planet-hit { fill:transparent; cursor:help; }

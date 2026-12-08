@@ -7,9 +7,9 @@ security evidence in [Kosli](https://www.kosli.com/).
 
 | Endpoint | What it returns |
 |---|---|
-| `/` | Interactive orrery: slider, play/pause, modelled elliptical orbits or traced paths, jump to today, all / inner / outer views |
+| `/` | Interactive 3D orrery: slider, play/pause, tiltable camera, modelled (tilted) elliptical orbits or traced paths, nodes, drop-lines, latitude tooltips, all / inner / outer views |
 | `/api/series?years=50&step_days=3` | Positions over time, used by the slider |
-| `/api/orbits?date=YYYY-MM-DD` | Modelled Keplerian ellipses, perihelion and aphelion for each planet |
+| `/api/orbits?date=YYYY-MM-DD` | Modelled Keplerian ellipses in 3D, with perihelion, aphelion and ascending/descending nodes |
 | `/positions?date=YYYY-MM-DD` | JSON positions (AU, ecliptic longitude) |
 | `/orrery.svg?date=YYYY-MM-DD` | SVG plot |
 | `/health` | `{"status": "ok"}` |
@@ -48,6 +48,15 @@ hollow markers show perihelion and aphelion. Planet *positions* still come from 
 unit test checks that they lie on the modelled ellipses (largest gap: 0.14% of the orbit's size).
 The Inner and Outer views are true scale; the All planets view compresses distance with a square
 root so everything fits, which distorts the orbit shapes.
+
+**Inclination.** Each ellipse is tilted out of the ecliptic (the plane of Earth's orbit) by its
+inclination, about its line of nodes. Drag the view (or use the Tilt slider) to go from top-down to
+edge-on. Filled and hollow triangles mark the ascending and descending nodes, where an orbit crosses
+the ecliptic; dashed drop-lines show each planet's height above or below it; hovering a planet shows
+its ecliptic latitude from the ephemeris. Real inclinations are small (Mercury 7 degrees, the others
+under 3.5), so heights can be exaggerated x2 to x5, which the page labels as not to scale. Tests check
+that each modelled orbit's greatest latitude equals its inclination, that the nodes lie on both the
+orbit and the ecliptic, and that Mercury's ephemeris latitude peaks at about 7 degrees.
 
 ## Pipeline (.github/workflows/ci.yml)
 

@@ -154,3 +154,43 @@ def test_ephemeris_positions_lie_on_modelled_orbits(planet, tol):
         x, y, _ = jpl.xyz(jd_tt(np.array([d.toordinal()])))[planet]
         gap = np.min(np.hypot(ex - x[0], ey - y[0]))
         assert gap < tol, f"{planet} {d}: {gap:.4f} AU off the modelled orbit"
+
+
+# ---- inclination (3D) -------------------------------------------------------------------------
+
+def test_series_includes_heights():
+    body = client.get("/api/series", params={"years": 2, "step_days": 10}).json()
+    for p in body["planets"].values():
+        assert len(p["z"]) == body["count"]
+    # Mercury (7 deg inclination) goes well above and below the ecliptic; Earth stays on it
+    assert max(map(abs, body["planets"]["mercury"]["z"])) > 0.03
+    assert max(map(abs, body["planets"]["earth"]["z"])) < 0.001
+
+
+@pytest.mark.parametrize("planet", ["mercury", "venus", "mars", "jupiter", "saturn", "uranus", "neptune"])
+def test_modelled_tilt_matches_inclination(planet):
+    el = ellipse(planet, date(2024, 1, 1), n=3600)
+    x, y, z = map(np.array, (el["x"], el["y"], el["z"]))
+    max_lat = np.degrees(np.max(np.abs(np.arctan2(z, np.hypot(x, y)))))
+    assert abs(max_lat - el["i_deg"]) < 0.02          # greatest ecliptic latitude equals inclination
+
+
+@pytest.mark.parametrize("planet", ["mercury", "mars", "jupiter", "neptune"])
+def test_nodes_are_on_orbit_and_in_ecliptic(planet):
+    el = ellipse(planet, date(2024, 1, 1), n=4000)
+    pts = np.array([el["x"], el["y"], el["z"]]).T
+    for key in ("ascending_node", "descending_node"):
+        node = np.array(el[key])
+        assert abs(node[2]) < 1e-4                    # lies in the ecliptic plane
+        assert np.min(np.linalg.norm(pts - node, axis=1)) < 0.002 * el["a_au"]   # lies on the orbit
+    # nodes point along the longitude of the ascending node
+    an = el["ascending_node"]
+    assert abs((np.degrees(np.arctan2(an[1], an[0])) - el["node_lon_deg"] + 180) % 360 - 180) < 0.01
+
+
+def test_ephemeris_latitude_matches_orbit_tilt():
+    """Mercury's real ecliptic latitude from JPL never exceeds its modelled inclination."""
+    body = client.get("/api/series", params={"years": 10, "step_days": 2}).json()
+    m = body["planets"]["mercury"]
+    lat = np.degrees(np.arctan2(np.array(m["z"]), np.hypot(m["x"], m["y"])))
+    assert 6.9 < np.max(np.abs(lat)) < 7.05

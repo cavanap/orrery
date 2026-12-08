@@ -18,6 +18,7 @@
       <svg id="orrery" viewBox="-400 -400 800 800" role="img" aria-label="Planet positions around the Sun"></svg>
       <noscript><img src="/orrery.svg" alt="Planet positions today" width="600" height="600"></noscript>
       <div id="loading" class="loading">Loading ephemeris&hellip;</div>
+      <div class="hint">Drag to rotate &middot; double-click to reset &middot; hover a planet for its latitude</div>
     </div>
 
     <section class="controls" aria-label="Time controls">
@@ -48,6 +49,20 @@
             <option value="off">Off</option>
           </select>
         </label>
+        <label>Tilt
+          <input id="tilt" type="range" min="0" max="90" value="25" step="1" aria-label="Camera tilt in degrees">
+          <span id="tilt-val" class="mono">25&deg;</span>
+        </label>
+        <label>Heights
+          <select id="exag" aria-label="Exaggerate heights above and below the ecliptic">
+            <option value="1" selected>true (&times;1)</option>
+            <option value="2">&times;2</option>
+            <option value="3">&times;3</option>
+            <option value="5">&times;5</option>
+          </select>
+        </label>
+        <label class="check"><input id="drops" type="checkbox" checked> Drop-lines</label>
+        <label class="check"><input id="nodes" type="checkbox" checked> Nodes</label>
         <span class="toggle" role="group" aria-label="View">
           <button id="zoom-all" type="button" class="on" aria-pressed="true">All planets</button>
           <button id="zoom-inner" type="button" aria-pressed="false">Inner</button>

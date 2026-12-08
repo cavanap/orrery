@@ -24,7 +24,7 @@ COLOURS = {
 }
 
 
-app = FastAPI(title="Orrery", version="0.4.0")
+app = FastAPI(title="Orrery", version="0.5.0")
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
@@ -95,8 +95,8 @@ def _series(centre: date, years: int, step_days: int) -> dict:
     provider = best_for(start, end)
     ordinals = start.toordinal() + np.arange(n) * step_days
     planets = {
-        name: {"x": np.round(x, 4).tolist(), "y": np.round(y, 4).tolist()}
-        for name, (x, y, _z) in provider.xyz(jd_tt(ordinals)).items()
+        name: {"x": np.round(x, 4).tolist(), "y": np.round(y, 4).tolist(), "z": np.round(z, 4).tolist()}
+        for name, (x, y, z) in provider.xyz(jd_tt(ordinals)).items()
     }
     return {
         "ephemeris": provider.name,
