@@ -2,7 +2,7 @@
 # Sources are tried in order: our own mirror (GitHub release asset), then JPL, then JPL NAIF.
 # Whichever source is used, the bytes must match the SHA-256 pinned in ephemeris.sha256,
 # otherwise the build fails. The chosen source is recorded in ephemeris-source.json.
-FROM python:3.12-slim-trixie AS ephemeris
+FROM python:3.15-slim-trixie AS ephemeris
 ARG EPHEMERIS_SOURCES="https://github.com/cavanap/orrery/releases/download/ephemeris-de440s/de440s.bsp \
 https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de440s.bsp \
 https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp"
@@ -11,7 +11,7 @@ COPY ephemeris.sha256 scripts/fetch_ephemeris.py ./
 RUN python fetch_ephemeris.py ephemeris.sha256 /data/de440s.bsp $EPHEMERIS_SOURCES
 
 # --- Stage 2: install Python dependencies into a virtualenv.
-FROM python:3.12-slim-trixie AS build
+FROM python:3.15-slim-trixie AS build
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /build
 COPY requirements.txt .
@@ -23,7 +23,7 @@ RUN python -m venv /venv \
 
 # --- Stage 3: runtime image (non-root, patched, no package managers for Python).
 # Debian 13 "trixie" base; Dependabot proposes base-image updates (and digest pins) weekly.
-FROM python:3.12-slim-trixie
+FROM python:3.15-slim-trixie
 LABEL org.opencontainers.image.source="https://github.com/cavanap/orrery" \
       org.opencontainers.image.description="Orrery demo app for Kosli evidence store" \
       org.opencontainers.image.licenses="MIT"
