@@ -6,3 +6,5 @@ reports/
 .env.*
 *.key
 *.pem
+*.bsp
+*.part

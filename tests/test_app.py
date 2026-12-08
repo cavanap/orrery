@@ -1,6 +1,12 @@
+from datetime import date, timedelta
+
 from fastapi.testclient import TestClient
 
-from app.main import app
+import numpy as np
+import pytest
+
+from app.ephemeris import PROVIDERS, best_for, jd_tt
+from app.main import MAX_DATE, MIN_DATE, app
 
 client = TestClient(app)
 
@@ -8,7 +14,10 @@ client = TestClient(app)
 def test_health():
     r = client.get("/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok"}
+    body = r.json()
+    assert body["status"] == "ok"
+    names = [e["name"] for e in body["ephemerides"]]
+    assert names[-2:] == ["JPL DE421", "ERFA analytical model (plan94)"]
 
 
 def test_positions_known_date():
@@ -18,13 +27,39 @@ def test_positions_known_date():
     assert set(planets) == {"mercury", "venus", "earth", "mars", "jupiter", "saturn", "uranus", "neptune"}
     # Earth is ~0.983 AU from the Sun around perihelion (early January)
     assert 0.98 < planets["earth"]["distance_au"] < 0.99
-    # Neptune ~29.9 AU
     assert 29 < planets["neptune"]["distance_au"] < 31
 
 
 def test_positions_rejects_bad_date():
     assert client.get("/positions", params={"date": "not-a-date"}).status_code == 422
-    assert client.get("/positions", params={"date": "1800-01-01"}).status_code == 422
+    assert client.get("/positions", params={"date": "0900-01-01"}).status_code == 422
+
+
+def test_series_shape_and_clamping():
+    r = client.get("/api/series", params={"years": 50, "step_days": 10})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["count"] > 100
+    for p in body["planets"].values():
+        assert len(p["x"]) == len(p["y"]) == body["count"]
+    start = date.fromisoformat(body["start"])
+    end = start + timedelta(days=(body["count"] - 1) * body["step_days"])
+    assert MIN_DATE <= start and end <= MAX_DATE
+    assert start <= date.fromisoformat(body["centre"]) <= end
+    # today is an exact sample on the grid
+    assert start + timedelta(days=body["centre_index"] * body["step_days"]) == date.fromisoformat(body["centre"])
+
+
+def test_series_validates_params():
+    assert client.get("/api/series", params={"years": 0}).status_code == 422
+    assert client.get("/api/series", params={"step_days": 99}).status_code == 422
+
+
+def test_earth_period_in_series():
+    # Earth should return to about the same place after one year (365/5 = 73 steps)
+    body = client.get("/api/series", params={"years": 2, "step_days": 5}).json()
+    x, y = body["planets"]["earth"]["x"], body["planets"]["earth"]["y"]
+    assert abs(x[0] - x[73]) < 0.05 and abs(y[0] - y[73]) < 0.05
 
 
 def test_svg():
@@ -34,13 +69,49 @@ def test_svg():
     assert "<svg" in r.text and "jupiter" in r.text
 
 
-def test_security_headers():
-    r = client.get("/health")
-    assert r.headers["X-Content-Type-Options"] == "nosniff"
-    assert "frame-ancestors" in r.headers["Content-Security-Policy"]
-
-
-def test_index():
+def test_index_and_static_assets():
     r = client.get("/")
-    assert r.status_code == 200
-    assert "/orrery.svg" in r.text
+    assert r.status_code == 200 and 'id="slider"' in r.text
+    js = client.get("/static/orrery.js")
+    assert js.status_code == 200 and "javascript" in js.headers["content-type"]
+    assert client.get("/static/orrery.css").status_code == 200
+
+
+def test_security_headers():
+    csp = client.get("/").headers["Content-Security-Policy"]
+    assert "script-src 'self'" in csp and "unsafe-inline" not in csp
+    assert "frame-ancestors 'none'" in csp
+    assert client.get("/health").headers["X-Content-Type-Options"] == "nosniff"
+
+
+def test_provider_order_prefers_jpl():
+    assert best_for(date(2024, 1, 1), date(2024, 1, 1)).name.startswith("JPL")
+    # far outside any JPL file: only the analytical model covers it
+    assert best_for(date(2500, 1, 1), date(2500, 1, 1)).short == "ERFA"
+
+
+@pytest.mark.parametrize("planet,tol_deg", [
+    ("mercury", 0.05), ("venus", 0.05), ("earth", 0.05), ("mars", 0.05),
+    ("jupiter", 0.1), ("saturn", 0.1), ("uranus", 0.1), ("neptune", 0.1),
+])
+def test_analytical_fallback_agrees_with_jpl(planet, tol_deg):
+    """ERFA plan94/epv00 should match JPL DE421 to well under a pixel on screen."""
+    jpl = next(p for p in PROVIDERS if p.short == "DE421")
+    erfa_model = next(p for p in PROVIDERS if p.short == "ERFA")
+    ordinals = np.array([date(1980, 6, 1).toordinal(), date(2024, 1, 1).toordinal(), date(2050, 3, 1).toordinal()])
+    jd = jd_tt(ordinals)
+    jx, jy, _ = jpl.xyz(jd)[planet]
+    ex, ey, _ = erfa_model.xyz(jd)[planet]
+    dlon = (np.degrees(np.arctan2(ey, ex) - np.arctan2(jy, jx)) + 180) % 360 - 180
+    assert np.all(np.abs(dlon) < tol_deg)
+    assert np.allclose(np.hypot(ex, ey), np.hypot(jx, jy), rtol=0.005)
+
+
+def test_series_beyond_de421_uses_full_range():
+    """Without DE440s the slider still spans +/-50 years via the analytical model."""
+    body = client.get("/api/series", params={"years": 50, "step_days": 30}).json()
+    start = date.fromisoformat(body["start"])
+    end = start + timedelta(days=(body["count"] - 1) * body["step_days"])
+    assert (end - start).days > 99 * 365
+    assert body["clamped"] is False
+    assert body["ephemeris"] in {"JPL DE440s", "ERFA analytical model (plan94)"}

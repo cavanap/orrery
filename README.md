@@ -1,15 +1,42 @@
 # orrery
 
-A small FastAPI service that shows heliocentric planet positions from the JPL DE421 ephemeris
-(via [Skyfield](https://rhodesmill.org/skyfield/)). It exists to generate realistic build, test and
+A small FastAPI service that shows heliocentric planet positions from the JPL DE440s ephemeris
+(via [Skyfield](https://rhodesmill.org/skyfield/)), with an interactive slider covering 50 years
+either side of today. It exists to generate realistic build, test and
 security evidence in [Kosli](https://www.kosli.com/).
 
 | Endpoint | What it returns |
 |---|---|
-| `/` | HTML page with today's orrery |
+| `/` | Interactive orrery: slider, play/pause, orbit trails, jump to today, inner-planet zoom |
+| `/api/series?years=50&step_days=3` | Positions over time, used by the slider |
 | `/positions?date=YYYY-MM-DD` | JSON positions (AU, ecliptic longitude) |
 | `/orrery.svg?date=YYYY-MM-DD` | SVG plot |
 | `/health` | `{"status": "ok"}` |
+
+## Ephemeris (data source) and fallbacks
+
+**Build time.** The image includes JPL **DE440s** (1849 to 2150). `scripts/fetch_ephemeris.py` tries
+each source in order and accepts the first whose bytes match the SHA-256 pinned in `ephemeris.sha256`;
+if none matches, the build fails:
+
+1. Our own mirror: the `ephemeris-de440s` GitHub release asset on this repo
+2. JPL SSD: `ssd.jpl.nasa.gov`
+3. JPL NAIF: `naif.jpl.nasa.gov`
+
+The source actually used is written to `/srv/data/ephemeris-source.json` in the image and attested
+to Kosli as `ephemeris-provenance`.
+
+**Run time.** For each request the app uses the most accurate ephemeris covering the dates asked for:
+
+| Order | Ephemeris | Coverage | Where it comes from |
+|---|---|---|---|
+| 1 | JPL DE440s | 1849 to 2150 | Baked into the image (verified at build) |
+| 2 | JPL DE421 | 1900 to 2053 | `skyfield-data` package |
+| 3 | ERFA `plan94` analytical model | 1000 to 3000 | `pyerfa` package, no data file |
+
+The ERFA model is not IAU-endorsed; its published maximum error over 1800 to 2050 is under 90 arcsec
+of longitude (invisible at screen scale), and a unit test checks it against JPL. The page footer and
+`/health` show which ephemeris is in use.
 
 ## Pipeline (.github/workflows/ci.yml)
 
@@ -22,6 +49,7 @@ Each push to `main` begins a Kosli trail (flow `orrery-ci`, trail = commit SHA) 
 | `sca` | pip-audit | any known vulnerable dependency |
 | `orrery` (artifact) | docker buildx to GHCR | n/a (image digest = fingerprint) |
 | `sbom` | Syft (CycloneDX) | n/a |
+| `ephemeris-provenance` | fetch_ephemeris.py record | baked file hash differs from `ephemeris.sha256` |
 | `container-scan` | Grype | fixable High/Critical CVE |
 | `image-signature` | cosign keyless (GitHub OIDC) | signature does not verify |
 | `dast` | OWASP ZAP baseline | FAIL-level alert |

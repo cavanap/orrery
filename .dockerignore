@@ -6,3 +6,4 @@ reports
 .venv
 *.md
 .kosli.yml
+*.bsp

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orrery</title>
+  <link rel="stylesheet" href="/static/orrery.css">
+  <script src="/static/orrery.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Orrery</h1>
+    <p class="sub">The planets around the Sun, 50 years back and 50 years ahead</p>
+  </header>
+
+  <main>
+    <div class="stage">
+      <svg id="orrery" viewBox="-400 -400 800 800" role="img" aria-label="Planet positions around the Sun"></svg>
+      <noscript><img src="/orrery.svg" alt="Planet positions today" width="600" height="600"></noscript>
+      <div id="loading" class="loading">Loading ephemeris&hellip;</div>
+    </div>
+
+    <section class="controls" aria-label="Time controls">
+      <div class="readout">
+        <span id="date" class="date">&nbsp;</span>
+        <span id="era" class="era"></span>
+      </div>
+
+      <input id="slider" type="range" min="0" max="0" value="0" step="1" aria-label="Date">
+      <div class="ticks"><span id="tick-start"></span><span id="tick-mid">today</span><span id="tick-end"></span></div>
+
+      <div class="buttons">
+        <button id="play" type="button" aria-pressed="false">&#9654; Play</button>
+        <label>Speed
+          <select id="speed">
+            <option value="30">1 month / s</option>
+            <option value="182" selected>6 months / s</option>
+            <option value="730">2 years / s</option>
+            <option value="3652">10 years / s</option>
+          </select>
+        </label>
+        <button id="today" type="button">Jump to today</button>
+        <label class="check"><input id="trails" type="checkbox" checked> Orbit trails</label>
+        <span class="toggle" role="group" aria-label="Zoom">
+          <button id="zoom-all" type="button" class="on" aria-pressed="true">All planets</button>
+          <button id="zoom-inner" type="button" aria-pressed="false">Inner planets</button>
+        </span>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span id="source"></span> &middot; heliocentric, ecliptic plane &middot;
+    distances square-root scaled in &ldquo;All planets&rdquo; view &middot;
+    <a href="/positions">JSON</a> &middot; <a href="/docs">API</a>
+  </footer>
+</body>
+</html>

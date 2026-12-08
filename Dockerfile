@@ -1,19 +1,34 @@
-# Pin by digest once Dependabot is running (it will propose digest updates).
+# --- Stage 1: fetch the JPL DE440s ephemeris (1849-2150).
+# Sources are tried in order: our own mirror (GitHub release asset), then JPL, then JPL NAIF.
+# Whichever source is used, the bytes must match the SHA-256 pinned in ephemeris.sha256,
+# otherwise the build fails. The chosen source is recorded in ephemeris-source.json.
+FROM python:3.12-slim AS ephemeris
+ARG EPHEMERIS_SOURCES="https://github.com/cavanap/orrery/releases/download/ephemeris-de440s/de440s.bsp \
+https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de440s.bsp \
+https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp"
+WORKDIR /data
+COPY ephemeris.sha256 scripts/fetch_ephemeris.py ./
+RUN python fetch_ephemeris.py ephemeris.sha256 /data/de440s.bsp $EPHEMERIS_SOURCES
+
+# --- Stage 2: install Python dependencies into a virtualenv.
 FROM python:3.12-slim AS build
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /build
 COPY requirements.txt .
 RUN python -m venv /venv && /venv/bin/pip install -r requirements.txt
 
+# --- Stage 3: runtime image (non-root).
 FROM python:3.12-slim
 LABEL org.opencontainers.image.source="https://github.com/cavanap/orrery" \
       org.opencontainers.image.description="Orrery demo app for Kosli evidence store" \
       org.opencontainers.image.licenses="MIT"
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 COPY --from=build /venv /venv
+COPY --from=ephemeris /data/de440s.bsp /data/ephemeris-source.json /srv/data/
 WORKDIR /srv
 COPY app ./app
-ENV PATH="/venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ENV PATH="/venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+    ORRERY_EPHEMERIS=/srv/data/de440s.bsp
 USER 10001
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/health')" || exit 1
