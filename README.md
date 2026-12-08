@@ -64,6 +64,16 @@ pip install -r requirements-dev.txt && pytest
 docker build -t orrery . && docker run -p 8000:8000 orrery
 ```
 
+## Run it in the background (always on)
+
+```
+docker compose up -d --build
+```
+
+The app starts immediately at http://localhost:8000 and, because of `restart: unless-stopped`,
+starts again automatically whenever Docker Desktop starts, until you run `docker compose down`.
+The container runs read-only, with all Linux capabilities dropped and no privilege escalation.
+
 ## Verify a signed image
 
 ```

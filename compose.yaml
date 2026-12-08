@@ -1,0 +1,24 @@
+# Run the orrery in the background and keep it running:
+#   docker compose up -d --build     (build and start; it restarts with Docker Desktop)
+#   docker compose logs -f           (follow logs)
+#   docker compose down              (stop and remove)
+services:
+  orrery:
+    build: .
+    image: orrery:local
+    container_name: orrery
+    ports:
+      - "127.0.0.1:8000:8000"        # only reachable from this Mac
+    restart: unless-stopped          # start again after a crash or a Docker/Mac restart
+    read_only: true                  # app never writes to its filesystem
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s

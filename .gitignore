@@ -8,3 +8,4 @@ reports/
 *.pem
 *.bsp
 *.part
+build.log

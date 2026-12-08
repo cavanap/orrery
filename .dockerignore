@@ -7,3 +7,4 @@ reports
 *.md
 .kosli.yml
 *.bsp
+compose.yaml
