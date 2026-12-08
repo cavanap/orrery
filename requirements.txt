@@ -1,7 +1,7 @@
 fastapi==0.165.2
 starlette==1.7.0
 pydantic==2.13.5
-uvicorn==0.54.0
+uvicorn==0.55.0
 skyfield==1.55
 skyfield-data==7.0.0
 jplephem==2.24
