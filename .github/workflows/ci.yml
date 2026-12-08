@@ -192,6 +192,29 @@ jobs:
             --build-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             --commit-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
 
+      # Ephemeris provenance: which source the DE440s file came from, and that its hash matches the pin
+      - name: Extract ephemeris provenance from image
+        run: |
+          mkdir -p reports
+          cid=$(docker create "$IMAGE_REF")
+          docker cp "$cid:/srv/data/ephemeris-source.json" reports/ephemeris-source.json
+          docker rm "$cid" > /dev/null
+          pinned=$(awk '{print $1}' ephemeris.sha256)
+          baked=$(jq -r .sha256 reports/ephemeris-source.json)
+          echo "pinned=$pinned baked=$baked source=$(jq -r .source_url reports/ephemeris-source.json)"
+          [ "$pinned" = "$baked" ] && echo "EPH_COMPLIANT=true" >> "$GITHUB_ENV" || echo "EPH_COMPLIANT=false" >> "$GITHUB_ENV"
+          echo "EPH_SOURCE=$(jq -r .source_url reports/ephemeris-source.json)" >> "$GITHUB_ENV"
+      - name: Attest ephemeris provenance
+        env:
+          KOSLI_API_TOKEN: ${{ secrets.KOSLI_API_TOKEN }}
+        run: |
+          kosli attest generic \
+            --name ephemeris-provenance \
+            --fingerprint "$FINGERPRINT" \
+            --compliant="$EPH_COMPLIANT" \
+            --description "JPL DE440s ephemeris: SHA-256 matches pinned value; fetched from $EPH_SOURCE" \
+            --attachments reports/ephemeris-source.json,ephemeris.sha256
+
       # SBOM (Syft)
       - uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
         id: syft
