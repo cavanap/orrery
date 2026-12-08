@@ -7,8 +7,9 @@ security evidence in [Kosli](https://www.kosli.com/).
 
 | Endpoint | What it returns |
 |---|---|
-| `/` | Interactive orrery: slider, play/pause, orbit trails, jump to today, inner-planet zoom |
+| `/` | Interactive orrery: slider, play/pause, modelled elliptical orbits or traced paths, jump to today, all / inner / outer views |
 | `/api/series?years=50&step_days=3` | Positions over time, used by the slider |
+| `/api/orbits?date=YYYY-MM-DD` | Modelled Keplerian ellipses, perihelion and aphelion for each planet |
 | `/positions?date=YYYY-MM-DD` | JSON positions (AU, ecliptic longitude) |
 | `/orrery.svg?date=YYYY-MM-DD` | SVG plot |
 | `/health` | `{"status": "ok"}` |
@@ -37,6 +38,16 @@ to Kosli as `ephemeris-provenance`.
 The ERFA model is not IAU-endorsed; its published maximum error over 1800 to 2050 is under 90 arcsec
 of longitude (invisible at screen scale), and a unit test checks it against JPL. The page footer and
 `/health` show which ephemeris is in use.
+
+## Modelled orbits
+
+The orbit ellipses are drawn from JPL's Keplerian mean elements and their rates per century
+([Approximate Positions of the Planets](https://ssd.jpl.nasa.gov/planets/approx_pos.html), Table 1,
+fitted for 1800 to 2050 and extrapolated linearly beyond). The Sun sits at one focus; filled and
+hollow markers show perihelion and aphelion. Planet *positions* still come from the ephemeris, and a
+unit test checks that they lie on the modelled ellipses (largest gap: 0.14% of the orbit's size).
+The Inner and Outer views are true scale; the All planets view compresses distance with a square
+root so everything fits, which distorts the orbit shapes.
 
 ## Pipeline (.github/workflows/ci.yml)
 

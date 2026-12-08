@@ -25,7 +25,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline:2px so
 .toggle { display:inline-flex; }
 .toggle button { border-radius:0; }
 .toggle button:first-child { border-radius:8px 0 0 8px; }
-.toggle button:last-child { border-radius:0 8px 8px 0; border-left:none; }
+.toggle button:last-child { border-radius:0 8px 8px 0; }
+.toggle button + button { border-left:none; }
 .toggle button.on { background:#2b3358; border-color:#4a5278; }
 label { color:var(--muted); display:inline-flex; gap:6px; align-items:center; }
 .check input { accent-color:var(--accent); }
@@ -35,3 +36,6 @@ footer a { color:#9bb3ff; }
 .trail { fill:none; stroke-width:1.2; opacity:.35; }
 .planet-label { fill:var(--ink); font-size:13px; }
 .sun-glow { fill:var(--accent); opacity:.18; }
+.ellipse { fill:none; stroke-width:1.4; opacity:.7; }
+.apsis-label { fill:var(--muted); font-size:11px; }
+.apsis-line { stroke-width:.8; stroke-dasharray:3 4; opacity:.45; }

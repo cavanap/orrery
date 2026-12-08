@@ -115,3 +115,42 @@ def test_series_beyond_de421_uses_full_range():
     assert (end - start).days > 99 * 365
     assert body["clamped"] is False
     assert body["ephemeris"] in {"JPL DE440s", "ERFA analytical model (plan94)"}
+
+
+# ---- modelled (Keplerian) orbits ------------------------------------------------------------
+
+from app.orbits import ellipse  # noqa: E402
+
+
+def test_orbits_endpoint():
+    r = client.get("/api/orbits", params={"date": "2024-01-01"})
+    assert r.status_code == 200
+    body = r.json()
+    assert "JPL" in body["source"]
+    mercury = body["planets"]["mercury"]
+    assert len(mercury["x"]) == len(mercury["y"]) == 361
+    assert abs(mercury["e"] - 0.2056) < 0.001
+    assert abs(mercury["perihelion_au"] - 0.3075) < 0.001
+    assert abs(mercury["aphelion_au"] - 0.4667) < 0.001
+
+
+def test_sun_is_at_a_focus_not_the_centre():
+    el = ellipse("mars", date(2024, 1, 1))
+    cx, cy = np.mean(el["x"][:-1]), np.mean(el["y"][:-1])     # ellipse centre
+    offset = np.hypot(cx, cy)
+    assert abs(offset - el["a_au"] * el["e"]) < 0.002          # centre is a*e from the Sun
+
+
+@pytest.mark.parametrize("planet,tol", [
+    ("mercury", 0.002), ("venus", 0.002), ("earth", 0.002), ("mars", 0.005),
+    ("jupiter", 0.03), ("saturn", 0.08), ("uranus", 0.1), ("neptune", 0.1),
+])
+def test_ephemeris_positions_lie_on_modelled_orbits(planet, tol):
+    """JPL ephemeris positions should sit on the Keplerian ellipse to within a small distance (AU)."""
+    jpl = next(p for p in PROVIDERS if p.short == "DE421")
+    for d in (date(1980, 6, 1), date(2000, 1, 1), date(2024, 1, 1), date(2045, 9, 1)):
+        el = ellipse(planet, d, n=4000)
+        ex, ey = np.array(el["x"]), np.array(el["y"])
+        x, y, _ = jpl.xyz(jd_tt(np.array([d.toordinal()])))[planet]
+        gap = np.min(np.hypot(ex - x[0], ey - y[0]))
+        assert gap < tol, f"{planet} {d}: {gap:.4f} AU off the modelled orbit"

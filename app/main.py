@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.ephemeris import MAX_DATE, MIN_DATE, PROVIDERS, best_for, jd_tt
+from app.orbits import orbits as modelled_orbits
 
 STATIC = Path(__file__).parent / "static"
 COLOURS = {
@@ -23,7 +24,7 @@ COLOURS = {
 }
 
 
-app = FastAPI(title="Orrery", version="0.3.0")
+app = FastAPI(title="Orrery", version="0.4.0")
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
@@ -143,6 +144,12 @@ def get_series(
 ):
     """Positions from `years` before today to `years` after, for the interactive slider."""
     return _series(_today(), years, step_days)
+
+
+@app.get("/api/orbits")
+def get_orbits(date: str | None = Query(default=None, description="YYYY-MM-DD; defaults to today")):
+    """Modelled elliptical orbits (Keplerian, JPL mean elements) for the given date."""
+    return modelled_orbits(_parse(date))
 
 
 @app.get("/orrery.svg")
