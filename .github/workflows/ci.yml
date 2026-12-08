@@ -237,13 +237,34 @@ jobs:
         id: grype
       - name: Grype scan
         run: |
-          set +e
-          "${{ steps.grype.outputs.cmd }}" "sbom:reports/sbom.cdx.json" \
-            --only-fixed --fail-on high -o json --file reports/grype.json
-          rc=$?
-          set -e
-          [ $rc -eq 0 ] && echo "SCAN_COMPLIANT=true" >> "$GITHUB_ENV" || echo "SCAN_COMPLIANT=false" >> "$GITHUB_ENV"
-          echo "Grype exit code: $rc"
+          # Full report (all severities, fixed or not); the policy is applied separately below.
+          "${{ steps.grype.outputs.cmd }}" "sbom:reports/sbom.cdx.json" -o json --file reports/grype.json
+          fixable_hc=$(jq '[.matches[] | select((.vulnerability.severity=="High" or .vulnerability.severity=="Critical")
+                              and .vulnerability.fix.state=="fixed")] | length' reports/grype.json)
+          echo "Fixable High/Critical findings: $fixable_hc"
+          [ "$fixable_hc" -eq 0 ] && echo "SCAN_COMPLIANT=true" >> "$GITHUB_ENV" || echo "SCAN_COMPLIANT=false" >> "$GITHUB_ENV"
+      - name: Grype findings summary
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo "### Container scan (Grype)"
+            echo ""
+            echo "| Severity | Total | Fix available |"
+            echo "|---|---|---|"
+            for s in Critical High Medium Low Negligible Unknown; do
+              all=$(jq --arg s "$s" '[.matches[] | select(.vulnerability.severity==$s)] | length' reports/grype.json)
+              fix=$(jq --arg s "$s" '[.matches[] | select(.vulnerability.severity==$s and .vulnerability.fix.state=="fixed")] | length' reports/grype.json)
+              echo "| $s | $all | $fix |"
+            done
+            echo ""
+            echo "High and Critical findings (package, installed version, fixed in):"
+            echo ""
+            echo '```'
+            jq -r '.matches[] | select(.vulnerability.severity=="High" or .vulnerability.severity=="Critical")
+                   | "\(.vulnerability.severity)\t\(.vulnerability.id)\t\(.artifact.name) \(.artifact.version)\t\(.artifact.type)\tfix: \((.vulnerability.fix.versions // []) | join(",") | if . == "" then "none yet" else . end)"' \
+              reports/grype.json | sort -u
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Attest container scan
         env:
           KOSLI_API_TOKEN: ${{ secrets.KOSLI_API_TOKEN }}
