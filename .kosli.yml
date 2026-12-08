@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://docs.kosli.com/schemas/flow-template.json
+# Compliance definition for the orrery-ci flow: a trail (one per commit) is compliant
+# only when every attestation below is present and compliant.
+version: 1
+trail:
+  attestations:
+    - name: sast
+      type: generic
+    - name: sca
+      type: generic
+  artifacts:
+    - name: orrery
+      attestations:
+        - name: unit-tests
+          type: junit
+        - name: sbom
+          type: generic
+        - name: container-scan
+          type: generic
+        - name: image-signature
+          type: generic
+        - name: dast
+          type: generic

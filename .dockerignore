@@ -1,0 +1,8 @@
+.git
+.github
+tests
+reports
+**/__pycache__
+.venv
+*.md
+.kosli.yml

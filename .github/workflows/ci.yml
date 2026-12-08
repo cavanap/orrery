@@ -1,0 +1,321 @@
+# Orrery CI: build, test and secure, writing evidence of each step to Kosli.
+# Action refs use version tags here; run `pinact run` locally to pin them to full commit SHAs.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  KOSLI_ORG: ${{ vars.KOSLI_ORG }}
+  KOSLI_FLOW: orrery-ci
+  KOSLI_TRAIL: ${{ github.sha }}
+  KOSLI_CLI_VERSION: "2.60.0"
+  IMAGE: ghcr.io/${{ github.repository }}
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  # ---------------------------------------------------------------- trail
+  begin-trail:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: kosli-dev/setup-cli-action@v5
+        with:
+          version: ${{ env.KOSLI_CLI_VERSION }}
+      - name: Create/update flow and begin trail
+        env:
+          KOSLI_API_TOKEN: ${{ secrets.KOSLI_API_TOKEN }}
+          # passed via env, never interpolated into the script (avoids script injection)
+          COMMIT_MSG: ${{ github.event.head_commit.message || 'manual run' }}
+        run: |
+          kosli create flow "$KOSLI_FLOW" \
+            --description "Orrery demo app: build, test, SAST, SCA, SBOM, container scan, signing, DAST" \
+            --template-file .kosli.yml
+          kosli begin trail "$KOSLI_TRAIL" \
+            --template-file .kosli.yml \
+            --description "$(printf '%s' "$COMMIT_MSG" | head -1 | cut -c1-120)"
+
+  # ---------------------------------------------------------------- unit tests
+  unit-tests:
+    needs: begin-trail
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install -r requirements-dev.txt
+      - name: Run pytest
+        run: |
+          mkdir -p reports/junit
+          python -m pytest --junitxml=reports/junit/junit.xml
+      - uses: kosli-dev/setup-cli-action@v5
+        if: ${{ !cancelled() }}
+        with:
+          version: ${{ env.KOSLI_CLI_VERSION }}
+      - name: Attest unit tests
+        if: ${{ !cancelled() }}
+        env:
+          KOSLI_API_TOKEN: ${{ secrets.KOSLI_API_TOKEN }}
+        run: |
+          kosli attest junit \
+            --name orrery.unit-tests \
+            --commit "$GITHUB_SHA" \
+            --results-dir reports/junit
+
+  # ---------------------------------------------------------------- SAST
+  sast:
+    needs: begin-trail
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install bandit==1.9.4
+      - name: Bandit (medium severity and above fails compliance)
+        run: |
+          mkdir -p reports
+          set +e
+          bandit -r app --severity-level medium -f json -o reports/bandit.json
+          rc=$?
+          set -e
+          [ $rc -eq 0 ] && echo "COMPLIANT=true" >> "$GITHUB_ENV" || echo "COMPLIANT=false" >> "$GITHUB_ENV"
+          echo "Bandit exit code: $rc"
+      - uses: kosli-dev/setup-cli-action@v5
+        with:
+          version: ${{ env.KOSLI_CLI_VERSION }}
+      - name: Attest SAST
+        env:
+          KOSLI_API_TOKEN: ${{ secrets.KOSLI_API_TOKEN }}
+        run: |
+          kosli attest generic \
+            --name sast \
+            --compliant="$COMPLIANT" \
+            --description "Bandit SAST scan of app/" \
+            --attachments reports/bandit.json
+
+  # ---------------------------------------------------------------- SCA
+  sca:
+    needs: begin-trail
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install pip-audit==2.10.1
+      - name: pip-audit (any known vulnerability fails compliance)
+        run: |
+          mkdir -p reports
+          set +e
+          pip-audit -r requirements.txt -f json -o reports/pip-audit.json
+          rc=$?
+          set -e
+          [ $rc -eq 0 ] && echo "COMPLIANT=true" >> "$GITHUB_ENV" || echo "COMPLIANT=false" >> "$GITHUB_ENV"
+          echo "pip-audit exit code: $rc"
+      - uses: kosli-dev/setup-cli-action@v5
+        with:
+          version: ${{ env.KOSLI_CLI_VERSION }}
+      - name: Attest SCA
+        env:
+          KOSLI_API_TOKEN: ${{ secrets.KOSLI_API_TOKEN }}
+        run: |
+          kosli attest generic \
+            --name sca \
+            --compliant="$COMPLIANT" \
+            --description "pip-audit (OSV/PyPI advisories) of requirements.txt" \
+            --attachments reports/pip-audit.json
+
+  # ---------------------------------------------------------------- build, SBOM, scan, sign
+  build:
+    needs: [unit-tests, sast, sca]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write     # push to GHCR
+      id-token: write     # cosign keyless signing via GitHub OIDC
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+      - name: Fingerprint
+        run: |
+          DIGEST="${{ steps.push.outputs.digest }}"
+          echo "DIGEST=$DIGEST" >> "$GITHUB_ENV"
+          echo "FINGERPRINT=${DIGEST#sha256:}" >> "$GITHUB_ENV"
+          echo "IMAGE_REF=${IMAGE}@${DIGEST}" >> "$GITHUB_ENV"
+      - uses: kosli-dev/setup-cli-action@v5
+        with:
+          version: ${{ env.KOSLI_CLI_VERSION }}
+      - name: Attest artifact
+        env:
+          KOSLI_API_TOKEN: ${{ secrets.KOSLI_API_TOKEN }}
+        run: |
+          kosli attest artifact "$IMAGE_REF" \
+            --name orrery \
+            --fingerprint "$FINGERPRINT" \
+            --build-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --commit-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
+
+      # SBOM (Syft)
+      - uses: anchore/sbom-action/download-syft@v0
+        id: syft
+      - name: Generate SBOM
+        run: |
+          mkdir -p reports
+          "${{ steps.syft.outputs.cmd }}" "$IMAGE_REF" -o cyclonedx-json=reports/sbom.cdx.json
+      - name: Attest SBOM
+        env:
+          KOSLI_API_TOKEN: ${{ secrets.KOSLI_API_TOKEN }}
+        run: |
+          kosli attest generic \
+            --name sbom \
+            --fingerprint "$FINGERPRINT" \
+            --description "CycloneDX SBOM generated by Syft" \
+            --attachments reports/sbom.cdx.json
+
+      # Container scan (Grype): fixable High/Critical fails compliance
+      - uses: anchore/scan-action/download-grype@v6
+        id: grype
+      - name: Grype scan
+        run: |
+          set +e
+          "${{ steps.grype.outputs.cmd }}" "sbom:reports/sbom.cdx.json" \
+            --only-fixed --fail-on high -o json --file reports/grype.json
+          rc=$?
+          set -e
+          [ $rc -eq 0 ] && echo "SCAN_COMPLIANT=true" >> "$GITHUB_ENV" || echo "SCAN_COMPLIANT=false" >> "$GITHUB_ENV"
+          echo "Grype exit code: $rc"
+      - name: Attest container scan
+        env:
+          KOSLI_API_TOKEN: ${{ secrets.KOSLI_API_TOKEN }}
+        run: |
+          kosli attest generic \
+            --name container-scan \
+            --fingerprint "$FINGERPRINT" \
+            --compliant="$SCAN_COMPLIANT" \
+            --description "Grype scan; fixable High/Critical findings fail" \
+            --attachments reports/grype.json
+
+      # Sign (cosign keyless) and attach SBOM attestation
+      - uses: sigstore/cosign-installer@v4
+      - name: Sign image and attest SBOM
+        run: |
+          cosign sign --yes "$IMAGE_REF"
+          cosign attest --yes --type cyclonedx --predicate reports/sbom.cdx.json "$IMAGE_REF"
+      - name: Verify signature
+        run: |
+          set +e
+          cosign verify "$IMAGE_REF" \
+            --certificate-identity "$GITHUB_SERVER_URL/${{ github.workflow_ref }}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            > reports/cosign-verify.json
+          rc=$?
+          set -e
+          [ $rc -eq 0 ] && echo "SIG_COMPLIANT=true" >> "$GITHUB_ENV" || echo "SIG_COMPLIANT=false" >> "$GITHUB_ENV"
+      - name: Attest signature
+        env:
+          KOSLI_API_TOKEN: ${{ secrets.KOSLI_API_TOKEN }}
+        run: |
+          kosli attest generic \
+            --name image-signature \
+            --fingerprint "$FINGERPRINT" \
+            --compliant="$SIG_COMPLIANT" \
+            --description "cosign keyless signature verified against workflow identity" \
+            --attachments reports/cosign-verify.json
+
+  # ---------------------------------------------------------------- DAST
+  dast:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Start app
+        run: |
+          DIGEST="${{ needs.build.outputs.digest }}"
+          echo "FINGERPRINT=${DIGEST#sha256:}" >> "$GITHUB_ENV"
+          docker run -d --name orrery -p 8000:8000 "${IMAGE}@${DIGEST}"
+          for i in $(seq 1 30); do curl -fs http://localhost:8000/health && break; sleep 2; done
+      - name: ZAP baseline scan (FAIL-level alerts fail compliance; warnings recorded)
+        run: |
+          mkdir -p reports/zap && chmod 777 reports/zap
+          set +e
+          docker run --rm --network host -v "$PWD/reports/zap:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://localhost:8000/ -J zap.json -r zap.html -I
+          rc=$?
+          set -e
+          [ $rc -eq 0 ] && echo "COMPLIANT=true" >> "$GITHUB_ENV" || echo "COMPLIANT=false" >> "$GITHUB_ENV"
+          echo "ZAP exit code: $rc"
+      - uses: kosli-dev/setup-cli-action@v5
+        with:
+          version: ${{ env.KOSLI_CLI_VERSION }}
+      - name: Attest DAST
+        env:
+          KOSLI_API_TOKEN: ${{ secrets.KOSLI_API_TOKEN }}
+        run: |
+          kosli attest generic \
+            --name dast \
+            --fingerprint "$FINGERPRINT" \
+            --compliant="$COMPLIANT" \
+            --description "OWASP ZAP baseline scan against the running container" \
+            --attachments reports/zap/zap.json,reports/zap/zap.html
+
+  # ---------------------------------------------------------------- summary
+  summary:
+    needs: [unit-tests, sast, sca, build, dast]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: kosli-dev/setup-cli-action@v5
+        with:
+          version: ${{ env.KOSLI_CLI_VERSION }}
+      - name: Kosli trail summary
+        env:
+          KOSLI_API_TOKEN: ${{ secrets.KOSLI_API_TOKEN }}
+        run: kosli get trail "$KOSLI_TRAIL" --flow "$KOSLI_FLOW" --output markdown >> "$GITHUB_STEP_SUMMARY"
