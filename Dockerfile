@@ -27,6 +27,8 @@ COPY --from=build /venv /venv
 COPY --from=ephemeris /data/de440s.bsp /data/ephemeris-source.json /srv/data/
 WORKDIR /srv
 COPY app ./app
+# Make the code readable by the non-root runtime user whatever the host file permissions were.
+RUN chmod -R a+rX,go-w /srv/app
 ENV PATH="/venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     ORRERY_EPHEMERIS=/srv/data/de440s.bsp
 USER 10001
